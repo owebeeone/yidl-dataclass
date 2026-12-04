@@ -28,7 +28,7 @@ def add_freeze_facts(generated, builder, definition, captures):
         return
     captures.update(_y_dc_getattr=getattr)
     for index, item in enumerate(definition.fields):
-        if not item.kind.stored:
+        if not item.kind.stored or item.kind.label == "transient":
             continue
         hook = item.policy.freeze
         hook_name = f"_y_dc_freeze_{index}"

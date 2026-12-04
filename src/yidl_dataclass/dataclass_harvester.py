@@ -7,8 +7,19 @@ import keyword
 import types
 from typing import Any
 from .dataclass_definition import DataclassDefinition, DataclassOptions, StorageField
-from .dataclass_markers import FieldDeclaration, LazyDeclaration, LocalStoreDeclaration
-from .field_kinds import OrdinaryKind, InitvarKind, ClassvarKind, LocalKind
+from .dataclass_markers import (
+    FieldDeclaration,
+    LazyDeclaration,
+    LocalStoreDeclaration,
+    TransientDeclaration,
+)
+from .field_kinds import (
+    OrdinaryKind,
+    InitvarKind,
+    ClassvarKind,
+    LocalKind,
+    TransientKind,
+)
 from .errors import DataclassDefinitionError
 from . import stdlib_adapter as adapter
 from .provider_plan import plan_initialization
@@ -81,9 +92,13 @@ def harvest(
             LocalKind()
             if isinstance(declaration, LocalStoreDeclaration)
             else (
-                InitvarKind()
-                if adapter.is_initvar(item)
-                else ClassvarKind() if adapter.is_classvar(item) else OrdinaryKind()
+                TransientKind()
+                if isinstance(declaration, TransientDeclaration)
+                else (
+                    InitvarKind()
+                    if adapter.is_initvar(item)
+                    else ClassvarKind() if adapter.is_classvar(item) else OrdinaryKind()
+                )
             )
         )
         kinds[item.name] = kind

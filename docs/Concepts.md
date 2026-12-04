@@ -42,6 +42,7 @@ reading it before assignment raises `AttributeError`.
 | `initvar(...)` or `InitVar[T]` | Constructor input needed by factories but hidden afterward | Omitted |
 | `classvar(...)` or `ClassVar[T]` | Shared class data rather than instance storage | Omitted |
 | `local_store(...)` | Per-instance management state or caches | Omitted |
+| `transient(default=...)` | Runtime state outside the value, such as a connection; never frozen, reset by copies | Omitted |
 
 ```python
 from yidl_dataclass import asdict, classvar, const, local_store
@@ -62,6 +63,31 @@ assert Record.category == "record"
 stored inside it. Local storage is writable by default, including in a
 `frozen=True` model. A completed runtime `freeze()` blocks its assignment and
 deletion too. See the [freezing guide](Freezing.md) for this distinction.
+
+A transient field stays writable even after `freeze()`, and it is never compared,
+hashed or shown in repr. It must have a default, because copies do not carry its
+value: `copy`, `deepcopy`, pickle and `replace` give the new object a fresh
+default. Pass `init=True` to also accept it as a constructor argument.
+
+```python
+import copy
+from yidl_dataclass import transient
+
+class Connection:
+    def __init__(self, address="offline"):
+        self.address = address
+
+@dataclass(freezable=True)
+class Account:
+    name: str
+    connection: Connection = transient(default_factory=Connection, init=True)
+
+account = Account("ada", Connection("db:5432"))
+account.freeze()
+account.connection = Connection("db:6543")  # Still writable after freeze().
+assert account == Account("ada")             # Not compared.
+assert copy.deepcopy(account).connection.address == "offline"
+```
 
 ## Representation, equality, ordering and hashes
 

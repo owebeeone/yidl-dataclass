@@ -12,7 +12,15 @@ from dataclasses import (
     astuple,
 )
 from .dataclass import dataclass, generated_source, replace, storage_fields
-from .dataclass_markers import field, const, lazy, initvar, classvar, local_store
+from .dataclass_markers import (
+    field,
+    const,
+    lazy,
+    initvar,
+    classvar,
+    local_store,
+    transient,
+)
 from .errors import (
     DataclassDefinitionError,
     FieldConversionError,
@@ -29,6 +37,7 @@ __all__ = [
     "initvar",
     "classvar",
     "local_store",
+    "transient",
     "replace",
     "storage_fields",
     "generated_source",

@@ -42,6 +42,16 @@ class LocalKind(FieldKind):
     extension_init = True
 
 
+class TransientKind(FieldKind):
+    __slots__ = ()
+    label = "transient"
+    stored = True
+    metadata = False
+    parameter = True
+    mandatory_source = True
+    extension_init = True
+
+
 class ConstKind(OrdinaryKind):
     __slots__ = ()
     label = "const"

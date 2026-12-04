@@ -289,6 +289,8 @@ def replace(obj, /, **changes):
     for item in definition.fields:
         if not item.kind.parameter or not item.field.init or item.name in values:
             continue
+        if item.kind.label == "transient":
+            continue  # Not part of the value: the new object gets its default.
         if item.kind.label == "initvar":
             if (
                 item.field.default is std.MISSING

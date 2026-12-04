@@ -13,8 +13,11 @@ concept DataclassCopy extends lazy_init.DataclassLazyInit {
     property CpySlotIndex: int
     property CpyIsBusy: bool = False
     property CpyIsSlot: bool = True
+    property CpyIsTransient: bool = False
+    property CpyResetFactory: bool = False
+    property CpyResetName: str = ""
     record DataclassCopyClass { CpyClassId GenerateStorageCopy GenerateReplace HasStorageDictionary }
-    record DataclassStateSlot { CpySlotId CpySlotOwner CpySlotPath CpySlotIndex CpyIsBusy CpyIsSlot }
+    record DataclassStateSlot { CpySlotId CpySlotOwner CpySlotPath CpySlotIndex CpyIsBusy CpyIsSlot CpyIsTransient CpyResetFactory CpyResetName }
     collection CopyClasses: DataclassCopyClass identity CpyClassId many
     collection StateSlots: DataclassStateSlot identity CpySlotId many
     resource CompleteClassShell = template $[
@@ -80,6 +83,12 @@ concept DataclassCopy extends lazy_init.DataclassLazyInit {
             except AttributeError:
                 pass
     ]$ { keep AttributeError }
+    resource TransientDefaultRestore = template $[
+        astichi_pass(self, outer_bind=True).astichi_ref(external=restore_path)._ = reset_name__astichi_arg__
+    ]$
+    resource TransientFactoryRestore = template $[
+        astichi_pass(self, outer_bind=True).astichi_ref(external=restore_path)._ = reset_name__astichi_arg__()
+    ]$
     resource BusyCopyGuard = template $[
         if astichi_pass(self, outer_bind=True).astichi_ref(external=copy_busy_path):
             raise _y_dc_LazyInitializationError(_y_dc_copy_busy_message)
@@ -156,12 +165,18 @@ concept DataclassCopy extends lazy_init.DataclassLazyInit {
     matcher Replacements(cpy: CopyClasses) -> contribution { default -> NoReplace rule enabled when GenerateReplace == True -> ReplaceContribution }
     contribution SlotRead = StateRead { as SlotRead index CpySlotIndex order CpySlotIndex target reads { build /GetState } external read_path = CpySlotPath external read_index = CpySlotIndex }
     contribution SlotRestore = StateRestore { as SlotRestore index CpySlotIndex order CpySlotIndex target restores { build /SetState } external restore_path = CpySlotPath external restore_index = CpySlotIndex }
+    contribution TransientDefaultReset = TransientDefaultRestore { as SlotRestore index CpySlotIndex order CpySlotIndex target restores { build /SetState } ident reset_name = CpyResetName external restore_path = CpySlotPath }
+    contribution TransientFactoryReset = TransientFactoryRestore { as SlotRestore index CpySlotIndex order CpySlotIndex target restores { build /SetState } ident reset_name = CpyResetName external restore_path = CpySlotPath }
     contribution BusyGuard = BusyCopyGuard { as BusyGuard index CpySlotIndex order CpySlotIndex target guards { build /GetState } external copy_busy_path = CpySlotPath }
     contribution EmptyReads = EmptyStatement { as EmptyReads target reads { build /GetState } }
     contribution EmptyGuards = EmptyStatement { as EmptyGuards target guards { build /GetState } }
     contribution EmptyRestores = EmptyStatement { as EmptyRestores target restores { build /SetState } }
     matcher SlotReads(slot: StateSlots, cpy: CopyClasses) -> contribution { rule included when CpyIsSlot == True -> SlotRead }
-    matcher SlotRestores(slot: StateSlots, cpy: CopyClasses) -> contribution { rule included when CpyIsSlot == True -> SlotRestore }
+    matcher SlotRestores(slot: StateSlots, cpy: CopyClasses) -> contribution {
+        rule included when CpyIsSlot == True -> SlotRestore
+        rule transient_default when CpyIsTransient == True and CpyResetFactory == False -> TransientDefaultReset
+        rule transient_factory when CpyIsTransient == True and CpyResetFactory == True -> TransientFactoryReset
+    }
     matcher BusyGuards(slot: StateSlots, cpy: CopyClasses) -> contribution { rule busy when CpyIsBusy == True -> BusyGuard }
     matcher EmptyReadContributions(cpy: CopyClasses) -> contribution { default -> EmptyReads }
     matcher EmptyGuardContributions(cpy: CopyClasses) -> contribution { default -> EmptyGuards }

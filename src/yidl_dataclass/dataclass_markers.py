@@ -63,6 +63,11 @@ class LocalStoreDeclaration(FieldDeclaration):
     pass
 
 
+@dataclass(frozen=True, slots=True)
+class TransientDeclaration(FieldDeclaration):
+    pass
+
+
 def field(
     *,
     default=MISSING,
@@ -197,4 +202,40 @@ def local_store(
             freeze=freeze,
         ),
         LocalStoreDeclaration,
+    )
+
+
+def transient(
+    *,
+    default=MISSING,
+    default_factory=MISSING,
+    init=False,
+    kw_only=MISSING,
+    metadata=None,
+    doc=None,
+):
+    """Runtime state outside the model value.
+
+    Never compared, hashed or shown in repr; not visited or locked by freeze();
+    copy, deepcopy, pickle and replace reinstall its default instead of the value.
+    """
+    if default is MISSING and default_factory is MISSING:
+        raise DataclassDefinitionError(
+            "transient requires default or default_factory as its reset value"
+        )
+    return _as_declaration(
+        field(
+            default=default,
+            default_factory=default_factory,
+            init=init,
+            repr=False,
+            compare=False,
+            hash=False,
+            metadata=metadata,
+            kw_only=kw_only,
+            doc=doc,
+            mutable=True,
+            converter=None,
+        ),
+        TransientDeclaration,
     )

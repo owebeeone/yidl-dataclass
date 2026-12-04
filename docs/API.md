@@ -56,6 +56,8 @@ classvar(*, default=MISSING, metadata=None, doc=None)
 local_store(*, default=MISSING, default_factory=MISSING, repr=False,
             metadata=None, doc=None, converter=MISSING, validator=None,
             allow_self_factory=False, freeze=MISSING)
+transient(*, default=MISSING, default_factory=MISSING, init=False,
+          kw_only=MISSING, metadata=None, doc=None)
 ```
 
 An ordinary default and factory are mutually exclusive. Mutable unhashable
@@ -79,6 +81,18 @@ conversion is disabled.
 | `initvar` or `InitVar[T]` | Construction provider, with optional default/factory/init=False | No public attribute, repr/compare/hash/helper entry |
 | `classvar` or `ClassVar[T]` | Class storage, no instance pipeline/factory | Std pseudo-field; omitted from fields/helpers and instance operations |
 | `local_store` | Eager per-instance management storage; writable before runtime freeze, init=False | Omitted from std fields/helpers/compare/hash; repr=False unless requested |
+| `transient` | Eager runtime state with a required reset value; `init=False` by default, init=True adds a constructor parameter; always writable | Omitted from std fields/helpers/compare/hash/repr; skipped by freeze; reset by copies and replace |
+
+A transient field holds runtime state that is not part of the model's value, such
+as a connection, handle or cache. It requires `default` or a `default_factory`
+that takes no arguments, because copies reinstall that value: copy, deepcopy and
+pickle never read the transient value, and the restored object gets a fresh
+default (a new factory result for each copy). Package `replace` likewise uses the
+default unless the change is supplied explicitly. `freeze()` does not visit
+transient fields or call their contents' `freeze()`, and their assignment and
+deletion stay allowed after freezing and in `frozen=True` models. Transient
+fields have no converter, validator or freeze hook, and require `slots=True`.
+Other fields' named factories can consume a transient as a provider.
 
 Convenience InitVars default repr/compare/hash to false and reject explicit
 inclusion. Ordinary std Field pseudo-field flags retain their metadata, but kind
@@ -239,7 +253,8 @@ including extension/provider/local kinds in field order. A description exposes
 
 `replace(obj, /, **changes)` constructs a new model. Existing init=True ordinary/
 const fields are read unless changed; init=True lazy fields are also materialized
-unless changed. init=False fields, lazy caches and local stores rebuild. Required
+unless changed. init=False fields, lazy caches and local stores rebuild; transient
+fields use their defaults unless supplied. Required
 init=True InitVars must be supplied again; omitted defaulted/factory InitVars use
 the declaration again; init=False InitVars recompute. Hidden retained values are
 never replayed. Unknown changes or changes to init=False fields fail.
@@ -251,7 +266,8 @@ supports `copy.replace`; a local custom method is preserved. No method is added
 on 3.12.
 
 Copy/deepcopy/pickle preserve ready/unready/absent storage, caches/local state and
-still-retained providers without evaluating lazy factories. Shallow copy shares
+still-retained providers without evaluating lazy factories. Transient fields are
+excluded from that state and reset to their defaults. Shallow copy shares
 references; deepcopy uses its memo. Copy/pickle while lazy evaluation is active
 raises RuntimeError. Pickle uses explicit state, not sentinel identity; normal
 module-level class importability is still required. Policy models reject custom
@@ -320,7 +336,7 @@ All public imports are available from `yidl_dataclass`:
 
 | Area | Names |
 | --- | --- |
-| Model and field declarations | `dataclass`, `field`, `const`, `lazy`, `initvar`, `classvar`, `local_store` |
+| Model and field declarations | `dataclass`, `field`, `const`, `lazy`, `initvar`, `classvar`, `local_store`, `transient` |
 | Package operations | `replace`, `storage_fields`, `generated_source` |
 | Standard exports | `MISSING`, `Field`, `InitVar`, `KW_ONLY`, `FrozenInstanceError`, `fields`, `is_dataclass`, `asdict`, `astuple` |
 | Diagnostics | `DataclassDefinitionError`, `FieldInitializationError`, `FieldConversionError`, `FieldValidationError`, `LazyInitializationError` |

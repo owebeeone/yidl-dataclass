@@ -133,6 +133,11 @@ def plan_initialization(cls, fields, options, generate_init, captures):
         for index, item in enumerate(fields)
         if item.field.default_factory is not MISSING
     )
+    for call in calls:
+        if by_name[call.field_name].kind.label == "transient" and call.arguments:
+            raise DataclassDefinitionError(
+                f"{cls.__qualname__}.{call.field_name}: transient factory must take no arguments; copies rerun it as the reset value"
+            )
     dependencies = {item.name: () for item in fields}
     for call in calls:
         dependencies[call.field_name] = call.dependencies

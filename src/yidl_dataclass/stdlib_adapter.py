@@ -14,6 +14,7 @@ from .dataclass_markers import (
     InitvarDeclaration,
     ClassvarDeclaration,
     LocalStoreDeclaration,
+    TransientDeclaration,
 )
 from .errors import DataclassDefinitionError
 
@@ -130,9 +131,9 @@ def fields_for(
             raise DataclassDefinitionError(
                 f"{name}: mutable default is unsupported; use a factory"
             )
-        if isinstance(declaration, LocalStoreDeclaration) and not is_instance_field(
-            item
-        ):
+        if isinstance(
+            declaration, (LocalStoreDeclaration, TransientDeclaration)
+        ) and not is_instance_field(item):
             raise DataclassDefinitionError(f"{name}: annotation kind conflict")
         for option in ("init", "repr", "compare"):
             require_bool(f"{name}.{option}", getattr(item, option))

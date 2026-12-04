@@ -83,7 +83,13 @@ def normalize_policies(cls, fields, options, captures):
             if isinstance(declaration, ConstDeclaration)
             else LazyKind() if isinstance(declaration, LazyDeclaration) else item.kind
         )
-        if options.freezable and kind.stored and policy.freeze is MISSING:
+        transient = kind.label == "transient"
+        if (
+            options.freezable
+            and kind.stored
+            and not transient
+            and policy.freeze is MISSING
+        ):
             from .freeze_generation import inferred_freeze
 
             policy = replace(policy, freeze=inferred_freeze(item.field.type))
@@ -120,7 +126,7 @@ def normalize_policies(cls, fields, options, captures):
                 )
             mutable = (
                 True
-                if kind.label == "local_store"
+                if kind.label in ("local_store", "transient")
                 else (
                     False
                     if kind.label in ("const", "initvar")
@@ -135,7 +141,11 @@ def normalize_policies(cls, fields, options, captures):
             callback_contract(cls, item.name, "validator", policy.validator)
         has_pipeline = converter is not None or policy.validator is not None
         has_accessor = kind.stored and (
-            kind.label == "lazy" or not mutable or has_pipeline or options.freezable
+            kind.label == "lazy"
+            or not mutable
+            or has_pipeline
+            # Transient stays a plain slot so freeze() has no setter to lock.
+            or (options.freezable and not transient)
         )
         if (
             options.frozen
@@ -177,8 +187,17 @@ def normalize_policies(cls, fields, options, captures):
                 f"_y_dc_frozen_message_{index}": f"{cls.__qualname__}.{item.name}: cannot replace/delete read-only field {item.name}",
             }
         )
+    has_transient = any(item.kind.label == "transient" for item in result)
+    if has_transient and not options.slots:
+        raise DataclassDefinitionError(
+            f"{cls.__qualname__}: transient fields require slots=True"
+        )
+    # Transient fields need generated copy methods to reset them.
     policy_class = (
-        options.frozen or options.freezable or any(item.has_accessor for item in result)
+        options.frozen
+        or options.freezable
+        or has_transient
+        or any(item.has_accessor for item in result)
     )
     if policy_class:
         for base in cls.__mro__:

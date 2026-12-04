@@ -1,6 +1,7 @@
 """Specialize storage protocol rows without any instance-value inspection."""
 
 from copy import deepcopy
+from dataclasses import MISSING
 import sys
 import types
 from .copy_support import restore
@@ -38,7 +39,15 @@ def add_copy_facts(
     )
     if not storage_copy:
         return
-    needed = [item.store_name for item in definition.fields if item.kind.stored]
+    transients = tuple(
+        item for item in definition.fields if item.kind.label == "transient"
+    )
+    transient_names = {item.store_name for item in transients}
+    needed = [
+        item.store_name
+        for item in definition.fields
+        if item.kind.stored and item.store_name not in transient_names
+    ]
     needed.extend(
         name
         for item in definition.fields
@@ -63,7 +72,8 @@ def add_copy_facts(
                     *(
                         name
                         for name in inherited
-                        if not name.startswith("_y_dc_") or name in needed
+                        if (not name.startswith("_y_dc_") or name in needed)
+                        and name not in transient_names
                     ),
                 )
             )
@@ -87,5 +97,21 @@ def add_copy_facts(
                 cpy_slot_index=index,
                 cpy_is_busy=name in busy,
                 cpy_is_slot=name in slots,
+            ),
+        )
+    # Transient values never enter the state; restoring reinstalls the default.
+    for offset, item in enumerate(transients):
+        has_factory = item.field.default_factory is not MISSING
+        builder.add(
+            generated.StateSlotsCollection,
+            generated.DataclassStateSlot(
+                cpy_slot_id=f"Model.{item.store_name}",
+                cpy_slot_owner="Model",
+                cpy_slot_path=item.store_name,
+                cpy_slot_index=len(rows) + offset,
+                cpy_is_slot=False,
+                cpy_is_transient=True,
+                cpy_reset_factory=has_factory,
+                cpy_reset_name=item.factory_name if has_factory else item.default_name,
             ),
         )

@@ -10,7 +10,7 @@ arbitrary objects stored in those fields do not automatically become immutable.
 | Initial state | Data fields read-only after initialization | Ordinary fields mutable until `freeze()` |
 | Transition | Construction establishes restrictions | Explicit permanent `instance.freeze()` |
 | Field `freeze` callbacks | Not supported | Transform selected stored values on transition |
-| Writable management storage | `local_store` and explicitly excluded `mutable=True` fields allowed | All stored field setters/deleters blocked after completion |
+| Writable management storage | `local_store`, `transient` and explicitly excluded `mutable=True` fields allowed | All stored field setters/deleters blocked after completion, except `transient` fields, which `freeze()` skips |
 | Containers and children | Shallow restrictions | Shallow unless field policies cascade or transform |
 | Hashing | Existing frozen/equality rules | Existing options; freezing does not activate a hash |
 
