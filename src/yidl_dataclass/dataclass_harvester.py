@@ -8,6 +8,7 @@ import types
 from typing import Any
 from .dataclass_definition import DataclassDefinition, DataclassOptions, StorageField
 from .dataclass_markers import (
+    _DATACLASS_FAMILY,
     FieldDeclaration,
     LazyDeclaration,
     LocalStoreDeclaration,
@@ -27,11 +28,12 @@ from .policy_plan import normalize_policies
 
 
 def harvest(
-    cls: type, options: DataclassOptions
+    cls: type, options: DataclassOptions, *, family=_DATACLASS_FAMILY, excluded=()
 ) -> tuple[DataclassDefinition, dict[str, Any], dict[str, Any]]:
     adapter.ensure_supported_runtime()
     if not isinstance(cls, type):
         raise DataclassDefinitionError("dataclass requires a class")
+    family.validate_model(cls)
     if "__slots__" in cls.__dict__:
         raise DataclassDefinitionError("manual __slots__ is unsupported")
     if options.weakref_slot and not options.slots:
@@ -60,6 +62,8 @@ def harvest(
             if name.startswith("_y_dc_"):
                 raise DataclassDefinitionError(f"reserved generated name: {name}")
     annotations = adapter.annotations_for(cls)
+    for name in excluded:
+        annotations.pop(name, None)
     for name in (*annotations, *cls.__dict__):
         if name.startswith("_y_dc_"):
             raise DataclassDefinitionError(f"reserved generated name: {name}")
@@ -74,6 +78,7 @@ def harvest(
         ):
             raise DataclassDefinitionError(f"invalid or reserved field name: {name}")
         value = inspect.getattr_static(cls, name, std.MISSING)
+        family.validate_field(f"{cls.__qualname__}.{name}", value)
         raw = value.field if isinstance(value, FieldDeclaration) else value
         default = raw.default if isinstance(raw, std.Field) else raw
         if (

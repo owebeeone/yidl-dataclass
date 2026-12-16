@@ -96,3 +96,51 @@ wheel/sdist metadata, and runs installed-wheel examples and regeneration outside
 the checkout. Registry publication is limited to the release workflow. The
 [documentation workflow](../.github/workflows/docs.yml) independently verifies
 examples, builds this site and checks its local links, search and exclusions.
+
+## Experimental decorator composition
+
+The experimental `yidl_dataclass.extensions.compose_dataclass(factory, **options)`
+returns a decorator that shares ordinary Dataclass generation. The factory
+receives the original declaration and returns a fresh extension object
+for that declaration.
+
+- `family` is a [DataclassFamily](API.md#independent-decorator-families)
+  token. `runtime` implements the Dataclass builder and assembly interface,
+  typically by deriving a YIDL concept from `DataclassBase`.
+- `names` identifies declarations the extension handles outside ordinary
+  construction. Validate those names and markers before excluding them.
+  Use `annotations` and `namespace` mappings to install their public surface.
+- `plan(definition, captures)` returns the ordinary model definition to
+  generate, including any extra slots. `contribute(builder, captures)`
+  supplies additional facts before assembly. The extension owns its facts
+  and captures for this decoration only.
+
+The extension interface exposes generation internals. Test downstream
+concepts against the exact Dataclass build they consume. Ordinary callers
+continue to use `@dataclass` without these hooks.
+
+## Generated code cache
+
+YIDL Cache ships as a dependency and runs by default. Set
+`YIDL_DATACLASS_CACHE=off` before importing the package to skip cache
+reads and writes for this process. The enabled values are `on`, `true`,
+`yes` and `1` (case insensitive). Other values disable it.
+
+Entries live under `~/.yidl/cache`. Set `YIDL_DATACLASS_CACHE_DIR` to an
+absolute, private directory to isolate them. Use a physical path without
+symlinks. If storage is unavailable or unsafe, generation proceeds normally.
+
+Each decoration still validates the class and plans its fields. Compiled
+code and inspection source can be reused when the ordered builder facts,
+generator dependencies, backend and compilation context match. Execution
+always binds the current declaration's defaults, callbacks and bases.
+The dependency inventory uses modification times and sizes. Restart after
+generator edits. If edits preserve both, use a fresh directory or disable
+caching.
+
+Derived decorators opt in by exposing a shared
+`yidl_dataclass.code_cache.GenerationCache(package_name)` as `code_cache`
+on their extension. Use a distinct generator package for each runtime.
+Only opt in when that package plus the shared dependencies cover all
+generator inputs and the frozen builder rows capture every code decision.
+Unsupported fact values fall back to generation.

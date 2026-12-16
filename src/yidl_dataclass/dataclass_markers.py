@@ -3,6 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, Field, MISSING
 import dataclasses as std
+import inspect
 import sys
 from collections.abc import Callable
 from typing import Any, TYPE_CHECKING
@@ -14,6 +15,59 @@ if TYPE_CHECKING:
     from dataclasses import _MISSING_TYPE
 else:
     _MISSING_TYPE = type(MISSING)
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class DataclassFamily:
+    """Opt-in ownership tag for independent Dataclass-based decorators."""
+
+    name: str
+
+    def __post_init__(self):
+        if type(self.name) is not str or not self.name.strip():
+            raise ValueError("family name must be a nonempty string")
+
+    def validate_model(self, cls: type) -> None:
+        """Check each declaration separately so a mixin cannot hide a family."""
+        for owner in cls.__mro__:
+            namespace = vars(owner)
+            family = namespace.get("__yidl_model_family__")
+            if not isinstance(family, DataclassFamily):
+                if self is _DATACLASS_FAMILY:
+                    continue
+                if "__yidl_dataclass_definition__" in namespace:
+                    family = _DATACLASS_FAMILY
+                elif "__dataclass_fields__" in namespace:
+                    raise DataclassDefinitionError(
+                        f"{cls.__qualname__}: stdlib dataclass base is unsupported"
+                    )
+                else:
+                    continue
+            if family is not self:
+                raise DataclassDefinitionError(
+                    f"{cls.__qualname__}: {owner.__qualname__} belongs to "
+                    f"foreign model family {family.name!r}, expected {self.name!r}"
+                )
+
+    def validate_field(self, name: str, value: Any) -> None:
+        """Check a raw field declaration before converting it to shared metadata."""
+        family = inspect.getattr_static(type(value), "__yidl_field_family__", None)
+        if isinstance(family, DataclassFamily):
+            if family is self:
+                return
+            origin = family.name
+        elif self is not _DATACLASS_FAMILY and isinstance(
+            value, (Field, FieldDeclaration)
+        ):
+            origin = "unmarked Dataclass or stdlib"
+        else:
+            return
+        raise DataclassDefinitionError(
+            f"{name}: foreign field family {origin!r}, expected {self.name!r}"
+        )
+
+
+_DATACLASS_FAMILY = DataclassFamily("yidl-dataclass")
 
 
 def require_bool(name: str, value: object) -> None:

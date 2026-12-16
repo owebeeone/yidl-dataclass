@@ -14,12 +14,15 @@ checks = [
     ["uv", "run", "--no-project", "--python", "3.13", "--with", "build==1.6.1", "--with", "twine==7.0.0", "python", "scripts/check_release.py"],
 ]
 github_notes = """
-yidl-dataclass {tag} — YIDL 0.1.4 and Astichi 1.1.5 dependency patch.
+yidl-dataclass {tag} adds transient fields, decorator composition and generated code caching.
 
-yidl-dataclass now pins YIDL 0.1.4 and Astichi 1.1.5. Astichi 1.1.5 fixes
-CPython 3.15 provenance round-trips, ships a stable-ABI Windows wheel covering
-Windows CPython 3.15 and fixes native-engine name hygiene. The generated base
-is unchanged and the decorator API is unchanged. CPython 3.12–3.15 and both
-lowering backends pass Gearu's release checks.
-See dev-docs/DependencyPatchRelease.md for qualification.
+- Use transient() for writable runtime state that resets on copy and stays out of value comparisons.
+- DataclassFamily lets independent decorators reject mixed field markers and incompatible bases.
+  The experimental yidl_dataclass.extensions module shares planning and YIDL generation.
+- YIDL Cache 0.1.0 is installed and enabled by default. Set YIDL_DATACLASS_CACHE=off before
+  import to disable persistence. Generated classes bind fresh defaults and callbacks on each use.
+
+Existing ordinary dataclass declarations keep their public options. Consumers pinned to
+0.1.x must update their dependency constraints to opt into 0.2.0. Package metadata now
+declares LGPL-2.1-or-later. See docs/API.md and docs/Generation.md for details.
 """

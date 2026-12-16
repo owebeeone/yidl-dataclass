@@ -298,6 +298,48 @@ __setattr__, __delattr__ and bypassing copy/state hooks. Aliases, whole-model
 validation, JSON/schema frameworks and arbitrary metaclasses are outside this
 release.
 
+### Independent decorator families
+
+A downstream decorator can reuse Dataclass machinery while opting out of
+ordinary Dataclass inheritance. Create a `DataclassFamily` with a nonempty
+diagnostic name and tag the generated model and marker types separately.
+
+```python
+from yidl_dataclass import DataclassFamily
+
+family = DataclassFamily("example")
+
+class ExampleField:
+    __yidl_field_family__ = family
+
+class ExampleModel:
+    __yidl_model_family__ = family
+```
+
+The ordinary `@dataclass` decorator raises `DataclassDefinitionError` when
+the declaration or any ancestor has a model tag, or an annotated field uses
+an `ExampleField()` marker. Every such tag marks a foreign family regardless
+of its name. An `ExampleModel()` instance remains an ordinary value.
+Existing decorators need no tags. Each decorator keeps one shared token for its entire family.
+Identity determines compatibility, so two tokens named `"example"` remain
+distinct. Reuse the token even when the decorator is parameterized.
+
+Before generating a class, call `family.validate_model(declaration)` on
+the original class. It checks the full MRO, including indirect and mixed
+bases. A tag on an owner takes precedence over shared Dataclass metadata
+on that owner. Untagged Dataclass and stdlib dataclass bases are foreign
+to an extension. Then call `family.validate_field(name, raw_value)` on each
+declared field before normalization. Read raw values without invoking
+descriptors. An extension must provide tagged markers even for ordinary
+field helpers, since native and stdlib field objects can be indistinguishable.
+
+These checks reject foreign families at decoration. They leave ordinary
+Python subclassing alone. Each decorator still validates same-family layout,
+overrides and the number of permitted model bases. Tag every generated
+model directly. The ordinary Dataclass decorator already performs its side
+of the checks. Calling it directly on a foreign subclass will reject that
+subclass even when its own family validation succeeded.
+
 ## Failure classes
 
 DataclassDefinitionError is a TypeError for declaration/availability/conflict
@@ -337,6 +379,7 @@ All public imports are available from `yidl_dataclass`:
 | Area | Names |
 | --- | --- |
 | Model and field declarations | `dataclass`, `field`, `const`, `lazy`, `initvar`, `classvar`, `local_store`, `transient` |
+| Decorator interoperability | `DataclassFamily` |
 | Package operations | `replace`, `storage_fields`, `generated_source` |
 | Standard exports | `MISSING`, `Field`, `InitVar`, `KW_ONLY`, `FrozenInstanceError`, `fields`, `is_dataclass`, `asdict`, `astuple` |
 | Diagnostics | `DataclassDefinitionError`, `FieldInitializationError`, `FieldConversionError`, `FieldValidationError`, `LazyInitializationError` |
@@ -370,3 +413,8 @@ disables it. `validator=None` disables validation. `freeze=MISSING` omits an
 explicit hook and permits typed-child inference in a freezable model; `freeze=None`
 is invalid. `metadata` is exposed through std's read-only mapping; the values
 inside remain application objects. Non-None `doc` requires CPython 3.14 or 3.15.
+
+## Startup
+
+Generated code reuse is enabled by default. Set `YIDL_DATACLASS_CACHE=off`
+before import to disable it. See [cache configuration](Generation.md#generated-code-cache).

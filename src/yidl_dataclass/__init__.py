@@ -13,6 +13,7 @@ from dataclasses import (
 )
 from .dataclass import dataclass, generated_source, replace, storage_fields
 from .dataclass_markers import (
+    DataclassFamily,
     field,
     const,
     lazy,
@@ -31,6 +32,7 @@ from .errors import (
 
 __all__ = [
     "dataclass",
+    "DataclassFamily",
     "field",
     "const",
     "lazy",

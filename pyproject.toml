@@ -10,7 +10,7 @@ readme = "README.md"
 license = "LGPL-2.1-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.16"
-dependencies = ["astichi==1.1.5", "yidl==0.1.4"]
+dependencies = ["astichi==1.1.5", "yidl==0.1.4", "yidl-cache==0.1.0"]
 
 [project.urls]
 Repository = "https://github.com/owebeeone/yidl-dataclass"

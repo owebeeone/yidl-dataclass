@@ -3,11 +3,18 @@
 from __future__ import annotations
 import dataclasses as std
 import sys
+from functools import cache
+from .code_cache import GenerationCache, model_inputs
 from .method_actions import resolve_methods
 from .dataclass_definition import DataclassOptions
 from .dataclass_harvester import harvest
 from .dataclass_markers import require_bool
 from .stdlib_adapter import params_for, recursive_repr_decorator
+
+
+@cache
+def _default_cache():
+    return GenerationCache("yidl_dataclass")
 
 
 def dataclass(
@@ -43,6 +50,13 @@ def dataclass(
         freezable,
         freeze_method,
     )
+    return _compose(cls, options)
+
+
+def _compose(cls, options, extension_factory=None):
+    """Shared generation path for Dataclass and independent YIDL concepts."""
+    freeze_method = options.freeze_method
+    freezable = options.freezable
     for name in options.__dataclass_fields__:
         if name != "freeze_method":
             require_bool(name, getattr(options, name))
@@ -63,14 +77,28 @@ def dataclass(
         raise DataclassDefinitionError("custom freeze_method requires freezable=True")
 
     def decorate(declaration):
-        from . import _generated_dataclass_base as generated
+        extension = (
+            extension_factory(declaration) if extension_factory is not None else None
+        )
+        if extension is None:
+            code_cache = _default_cache()
+            from . import _generated_dataclass_base as generated
 
-        definition, annotations, captures = harvest(declaration, options)
+            definition, annotations, captures = harvest(declaration, options)
+        else:
+            generated = extension.runtime
+            code_cache = getattr(extension, "code_cache", None)
+            definition, annotations, captures = harvest(
+                declaration, options, family=extension.family, excluded=extension.names
+            )
+            definition = extension.plan(definition, captures)
         actions = resolve_methods(declaration, options)
         from .copy_generation import helper_actions, COPY_METHODS
 
         copy_support, generate_replace = helper_actions(declaration, definition)
         names = {item.name for item in definition.fields}
+        if extension is not None:
+            names.update(extension.names)
         from .inheritance_plan import namespace_value
 
         namespace = {
@@ -78,6 +106,10 @@ def dataclass(
             for name, value in declaration.__dict__.items()
             if name not in (*names, "__dict__", "__weakref__", "__classcell__")
         }
+        if extension is not None:
+            namespace.update(extension.namespace)
+            namespace["__yidl_model_family__"] = extension.family
+            annotations.update(extension.annotations)
         namespace.pop("__yidl_generated_copy_methods__", None)
         namespace["__qualname__"] = declaration.__qualname__
         namespace["__annotations__"] = annotations
@@ -232,16 +264,28 @@ def dataclass(
         from .freeze_generation import add_freeze_facts
 
         add_freeze_facts(generated, builder, definition, captures)
-        composable = generated.build_DataclassModule(builder.freeze())
-        source = composable.emit_commented()
-        tree = composable.to_executable_ast()
-        # Output names belong to module locals; methods keep unmodified captures.
-        results = {}
-        exec(
-            compile(tree, "<yidl-dataclass-model>", "exec", dont_inherit=True),
-            captures,
-            results,
+        if extension is not None:
+            extension.contribute(builder, captures)
+        container = builder.freeze()
+        filename = "<yidl-dataclass-model>"
+
+        def produce():
+            composable = generated.build_DataclassModule(container)
+            source = composable.emit_commented()
+            tree = composable.to_executable_ast()
+            code = compile(tree, filename, "exec", dont_inherit=True)
+            # Keep generated_source available without rebuilding the composition.
+            return code.replace(co_consts=code.co_consts + (source,))
+
+        code = (
+            code_cache.get("model", filename, lambda: model_inputs(container), produce)
+            if code_cache is not None
+            else produce()
         )
+        source = code.co_consts[-1]
+        # Output names belong to module locals. Methods get fresh captures on hits.
+        results = {}
+        exec(code, captures, results)
         model = results[declaration.__name__]
         if not options.slots:
             for name in names:
